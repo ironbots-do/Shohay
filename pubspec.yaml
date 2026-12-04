@@ -1,0 +1,28 @@
+name: shohay
+description: Shohay blood donation platform. Round 1 static frontend.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: ">=3.0.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/logo_light.png
+    - assets/logo_dark.png
+    - assets/Noto-LICENSE.txt
+  fonts:
+    - family: ShohayBangla
+      fonts:
+        - asset: assets/NotoSansBengali-Regular.ttf
+        - asset: assets/NotoSansBengali-Bold.ttf
+          weight: 700

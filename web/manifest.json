@@ -1,0 +1,19 @@
+{
+    "name": "Shohay - Blood Donation Platform | Team IronBots",
+    "short_name": "Shohay",
+    "start_url": ".",
+    "display": "standalone",
+    "background_color": "#FFF1F3",
+    "theme_color": "#C8102E",
+    "description": "A frontend-only blood donation demo for Bangladesh.",
+    "orientation": "portrait-primary",
+    "prefer_related_applications": false,
+    "icons": [
+        {
+            "src": "shohay-icon.svg",
+            "sizes": "any",
+            "type": "image/svg+xml",
+            "purpose": "any"
+        }
+    ]
+}
