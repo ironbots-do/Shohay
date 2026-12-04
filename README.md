@@ -43,6 +43,8 @@ Open `index.html` in a web browser.
 | Tool | Used for |
 | --- | --- |
 | Claude (Anthropic) | Planning, mockup code, sample data, README, video script and pitch deck drafts, research checking |
+| Codex (OpenAi) | Writing initial code and design |
+| GitHub Copilot | Assisting with code update and debugging |
 | MarkItDown (Microsoft) | Converting PDF documents to Markdown |
 | GitHub Pages | Hosting the mockup |
 
