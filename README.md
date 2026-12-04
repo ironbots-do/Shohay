@@ -3,7 +3,7 @@
 
 **Team Ironbots** | Aethermind 2026 | Category: Medical and Healthcare | UN SDG 3, Target 3.8
 
-**Live mockup:** https://ironbots-do.github.io/Shohay/
+**Live mockup:** [https://ironbots-do.github.io/Shohay/](https://shohay-app.vercel.app)
 
 ## About
 
