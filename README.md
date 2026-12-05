@@ -3,7 +3,7 @@
 
 **Team Ironbots** | Aethermind 2026 | Category: Medical and Healthcare | UN SDG 3, Target 3.8
 
-**Live mockup:** https://ironbots-do.github.io/Shohay/
+**Live mockup:** [https://ironbots-do.github.io/Shohay/](https://shohay-app.vercel.app)
 
 ## About
 
@@ -43,6 +43,8 @@ Open `index.html` in a web browser.
 | Tool | Used for |
 | --- | --- |
 | Claude (Anthropic) | Planning, mockup code, sample data, README, video script and pitch deck drafts, research checking |
+| Codex (OpenAi) | Writing initial code and design |
+| GitHub Copilot | Assisting with code update and debugging |
 | MarkItDown (Microsoft) | Converting PDF documents to Markdown |
 | GitHub Pages | Hosting the mockup |
 
