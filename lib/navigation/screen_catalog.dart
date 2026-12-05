@@ -181,12 +181,6 @@ const screenCatalog = [
     bengali: 'স্বাস্থ্যতথ্য যাচাই',
   ),
   ScreenCatalogEntry(
-    number: 27,
-    section: ScreenSection.directoryCommunity,
-    english: 'Find donors',
-    bengali: 'দাতা খুঁজুন',
-  ),
-  ScreenCatalogEntry(
     number: 28,
     section: ScreenSection.directoryCommunity,
     english: 'Hospitals and banks',

@@ -5,11 +5,15 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
+import 'package:flutter/services.dart';
 
 import 'l10n/app_localizations.dart';
 import 'navigation/screen_catalog.dart';
 import 'theme/app_theme.dart';
 import 'widgets/shared_widgets.dart';
+
+part 'profile.dart';
 
 const groups = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
@@ -39,7 +43,7 @@ const donors = [
   Donor('Donor A', 'B+', 2.1),
   Donor('Donor B', 'O+', 3.4),
   Donor('Donor C', 'A+', 4.0, available: false),
-  Donor('Donor D', 'B-', 5.2),
+  Donor('Donor B', 'B-', 5.2),
   Donor('Donor E', 'O-', 6.0),
   Donor('Donor F', 'AB+', 6.8, available: false),
   Donor('Donor G', 'A-', 7.5),
@@ -58,6 +62,10 @@ class DonorProfile {
     required this.area,
     required this.lastDonationAt,
     required this.healthAnswers,
+    this.division = '',
+    this.district = '',
+    this.road = '',
+    this.photo,
     this.availability = DonorAvailability.available,
   });
 
@@ -68,16 +76,23 @@ class DonorProfile {
   final String bloodGroup;
   final String area;
   final DateTime? lastDonationAt;
+  final String division, district, road;
+  final int? photo;
   final List<bool> healthAnswers;
   final DonorAvailability availability;
 
   factory DonorProfile.sample(String name) => DonorProfile(
-        name: name,
-        age: 25,
-        weightKg: 60,
-        gender: 'Prefer not to say',
+        name: name.trim().isEmpty || name == 'Donor'
+            ? 'Rahim Uddin'
+            : name.trim(),
+        age: 24,
+        weightKg: 68,
+        gender: 'Man',
         bloodGroup: 'B+',
-        area: 'Dhanmondi, Dhaka',
+        area: 'Dhanmondi',
+        division: 'Dhaka',
+        district: 'Dhaka',
+        road: 'House 12, Road 5',
         lastDonationAt: null,
         healthAnswers: List<bool>.filled(5, false),
       );
@@ -89,6 +104,11 @@ class DonorProfile {
     String? gender,
     String? bloodGroup,
     String? area,
+    String? division,
+    String? district,
+    String? road,
+    int? photo,
+    bool replacePhoto = false,
     List<bool>? healthAnswers,
     DonorAvailability? availability,
     DateTime? lastDonationAt,
@@ -101,6 +121,10 @@ class DonorProfile {
         gender: gender ?? this.gender,
         bloodGroup: bloodGroup ?? this.bloodGroup,
         area: area ?? this.area,
+        division: division ?? this.division,
+        district: district ?? this.district,
+        road: road ?? this.road,
+        photo: replacePhoto ? photo : this.photo,
         lastDonationAt:
             replaceLastDonationAt ? lastDonationAt : this.lastDonationAt,
         healthAnswers: healthAnswers ?? this.healthAnswers,
@@ -194,16 +218,27 @@ class DemoHospitalCamp {
 }
 
 final ValueNotifier<DonorProfile?> donorProfile = ValueNotifier(null);
+String? _profileSessionName;
+
+void _startProfileSession(String name) {
+  if (donorProfile.value == null || _profileSessionName != name) {
+    donorProfile.value = DonorProfile.sample(name);
+    _profileSessionName = name;
+  }
+}
+
 final ValueNotifier<BloodRequestPost?> activeDonorRequest = ValueNotifier(null);
 final ValueNotifier<bool> largeTextMode = ValueNotifier(false);
 final ValueNotifier<bool> sampleAlertsEnabled = ValueNotifier(true);
 final ValueNotifier<bool> adminWideDemo = ValueNotifier(false);
-final ValueNotifier<bool> leaderboardOptIn = ValueNotifier(false);
-final ValueNotifier<Set<String>> blockedDemoUsers = ValueNotifier({});
+final ValueNotifier<Set<String>> blockedDemoUsers =
+    ValueNotifier({'Donor C', 'Donor F'});
+int _alertRadiusKm = 5;
+int _dailyAlertLimit = 3;
 final ValueNotifier<List<DemoReport>> demoReports = ValueNotifier([]);
 final ValueNotifier<DemoHospitalProfile?> hospitalDemoProfile =
     ValueNotifier(null);
-final ValueNotifier<Map<String, int>> hospitalDemoStock = ValueNotifier({
+const _initialHospitalStock = {
   'A+': 3,
   'A-': 1,
   'B+': 4,
@@ -212,7 +247,9 @@ final ValueNotifier<Map<String, int>> hospitalDemoStock = ValueNotifier({
   'AB-': 0,
   'O+': 2,
   'O-': 1,
-});
+};
+final hospitalDemoStock =
+    ValueNotifier<Map<String, int>>({..._initialHospitalStock});
 final ValueNotifier<List<DemoHospitalCheckIn>> hospitalDemoCheckIns =
     ValueNotifier<List<DemoHospitalCheckIn>>([]);
 final ValueNotifier<List<DemoHospitalCamp>> hospitalDemoCamps =
@@ -267,6 +304,7 @@ class BloodRequestPost {
     this.details,
     this.scheduledAt,
     this.isSample = false,
+    this.fulfilled = false,
   });
 
   final String id;
@@ -282,6 +320,7 @@ class BloodRequestPost {
   final String? details;
   final DateTime? scheduledAt;
   final bool isSample;
+  final bool fulfilled;
 }
 
 final ValueNotifier<BloodRequestPost?> activeBloodRequest = ValueNotifier(null);
@@ -289,7 +328,7 @@ final ValueNotifier<BloodRequestPost?> activeBloodRequest = ValueNotifier(null);
 final bloodRequestFeed = ValueNotifier<List<BloodRequestPost>>([
   BloodRequestPost(
     id: 'sample-1',
-    requester: 'Sample member 1',
+    requester: 'Rahim Uddin',
     group: 'B+',
     units: 2,
     hospital: 'City General Hospital',
@@ -299,7 +338,7 @@ final bloodRequestFeed = ValueNotifier<List<BloodRequestPost>>([
   ),
   BloodRequestPost(
     id: 'sample-2',
-    requester: 'Sample member 2',
+    requester: 'Nusrat Jahan',
     group: 'O-',
     units: 1,
     hospital: 'Dhaka Medical College Hospital',
@@ -309,7 +348,7 @@ final bloodRequestFeed = ValueNotifier<List<BloodRequestPost>>([
   ),
   BloodRequestPost(
     id: 'sample-3',
-    requester: 'Sample member 3',
+    requester: 'Tanvir Ahmed',
     group: 'A+',
     units: 3,
     hospital: 'Square Hospital',
@@ -319,7 +358,7 @@ final bloodRequestFeed = ValueNotifier<List<BloodRequestPost>>([
   ),
   BloodRequestPost(
     id: 'sample-4',
-    requester: 'Sample member 4',
+    requester: 'Sadia Islam',
     group: 'AB-',
     units: 2,
     hospital: 'Evercare Hospital Dhaka',
@@ -336,6 +375,7 @@ final bloodRequestFeed = ValueNotifier<List<BloodRequestPost>>([
     location: 'Shahbag, Dhaka',
     createdAt: DateTime.now().subtract(const Duration(hours: 7)),
     urgency: '24 hours',
+    fulfilled: true,
     isSample: true,
   ),
   BloodRequestPost(
@@ -469,7 +509,7 @@ class ShohayApp extends StatelessWidget {
           // Regular screens stay phone-sized; the admin preview can expand.
           builder: (context, child) => MediaQuery(
             data: MediaQuery.of(context).copyWith(
-              textScaler: TextScaler.linear(largeTextMode.value ? 1.12 : 1),
+              textScaler: TextScaler.linear(largeTextMode.value ? 1.15 : 1),
             ),
             child: ColoredBox(
               color: const Color(0xFF3A040E),
@@ -634,7 +674,17 @@ class _BreathingState extends State<_Breathing>
       scale: scale, child: RepaintBoundary(child: widget.child));
 }
 
-class _LiquidNavBar extends StatelessWidget {
+abstract final class _NavLayout {
+  static const height = 104.0;
+  static const barTop = 30.0;
+  static const diameter = 52.0;
+  static const centerY = barTop - 4;
+
+  static double bottomInset(BuildContext context) =>
+      height + MediaQuery.paddingOf(context).bottom + 20;
+}
+
+class _LiquidNavBar extends StatefulWidget {
   const _LiquidNavBar({
     required this.selected,
     required this.hasUnreadAlerts,
@@ -644,6 +694,55 @@ class _LiquidNavBar extends StatelessWidget {
   final int selected;
   final bool hasUnreadAlerts;
   final ValueChanged<int> onSelect;
+
+  @override
+  State<_LiquidNavBar> createState() => _LiquidNavBarState();
+}
+
+class _LiquidNavBarState extends State<_LiquidNavBar>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController.unbounded(
+    vsync: this,
+  );
+  List<double> _centers = const [];
+  double _barWidth = 0;
+  int _oldIcon = 0;
+  double _startX = 0;
+
+  @override
+  void didUpdateWidget(covariant _LiquidNavBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_centers.isEmpty || oldWidget.selected == widget.selected) return;
+    _oldIcon = oldWidget.selected;
+    _startX = _controller.value;
+    final target = _centers[widget.selected];
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.animateTo(target,
+          duration: const Duration(milliseconds: 150), curve: Curves.easeOut);
+    } else {
+      _controller.animateWith(SpringSimulation(
+        const SpringDescription(mass: 1, stiffness: 220, damping: 19),
+        _startX,
+        target,
+        _controller.velocity,
+      ));
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _layout(double width) {
+    if (width == _barWidth) return;
+    _barWidth = width;
+    _centers = List<double>.generate(5, (index) => width * (index + .5) / 5);
+    _controller.value = _centers[widget.selected.clamp(0, 4)];
+    _startX = _controller.value;
+    _oldIcon = widget.selected;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -657,45 +756,97 @@ class _LiquidNavBar extends StatelessWidget {
     ];
     return SafeArea(
       top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
-        child: SizedBox(
-          height: 84,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Positioned.fill(
-                child: TweenAnimationBuilder<double>(
-                  tween: Tween<double>(end: selected.toDouble()),
-                  duration: Duration(
-                    milliseconds:
-                        MediaQuery.disableAnimationsOf(context) ? 0 : 520,
-                  ),
-                  curve: Curves.easeOutBack,
-                  builder: (context, position, _) => CustomPaint(
-                    painter: _LiquidNavPainter(
-                      selected: position,
-                      color: theme.colorScheme.surface,
-                    ),
-                  ),
-                ),
-              ),
-              Row(
-                children: [
-                  for (var index = 0; index < items.length; index++)
-                    Expanded(
-                      child: _LiquidNavItem(
-                        label: items[index].$1,
-                        icon: items[index].$2,
-                        selected: selected == index,
-                        isSos: index == 2,
-                        hasUnread: index == 3 && hasUnreadAlerts,
-                        onTap: () => onSelect(index),
+      child: SizedBox(
+        height: _NavLayout.height,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              _layout(constraints.maxWidth);
+              final tabWidth = constraints.maxWidth / items.length;
+              return AnimatedBuilder(
+                animation: _controller,
+                builder: (context, _) {
+                  final x = _controller.value;
+                  final travel = _centers[widget.selected] - _startX;
+                  final progress = travel == 0
+                      ? 1.0
+                      : ((x - _startX) / travel).clamp(0.0, 1.0);
+                  final incoming = ((progress - .5) * 2).clamp(0.0, 1.0);
+                  Widget icon(int index) => Icon(items[index].$2,
+                      color: Colors.white, size: index == 2 ? 25 : 23);
+                  return Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: CustomPaint(
+                            painter: _LiquidNavPainter(
+                              circleX: x,
+                              barColor: theme.brightness == Brightness.dark
+                                  ? ShohayColors.darkCard
+                                  : Colors.white,
+                              accent: theme.colorScheme.primary,
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
-                ],
-              ),
-            ],
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        top: _NavLayout.barTop,
+                        bottom: 8,
+                        child: Row(children: [
+                          for (var i = 0; i < items.length; i++)
+                            Expanded(
+                                child: _LiquidNavItem(
+                              label: items[i].$1,
+                              icon: items[i].$2,
+                              selected: widget.selected == i,
+                              opacity:
+                                  ((_centers[i] - x).abs() / (.7 * tabWidth))
+                                      .clamp(0.0, 1.0),
+                              hasUnread: i == 3 && widget.hasUnreadAlerts,
+                              onTap: () => widget.onSelect(i),
+                            )),
+                        ]),
+                      ),
+                      Positioned(
+                        left: x - _NavLayout.diameter / 2,
+                        top: _NavLayout.centerY - _NavLayout.diameter / 2,
+                        width: _NavLayout.diameter,
+                        height: _NavLayout.diameter,
+                        child: IgnorePointer(
+                          child: DecoratedBox(
+                            decoration: const BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: LinearGradient(
+                                colors: [Color(0xFFD4163A), Color(0xFFA00B26)],
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                              ),
+                            ),
+                            child:
+                                Stack(alignment: Alignment.center, children: [
+                              if (progress < .4)
+                                Opacity(
+                                    opacity: 1 - progress / .4,
+                                    child: icon(_oldIcon)),
+                              Opacity(
+                                  opacity: incoming,
+                                  child: Transform.scale(
+                                    scale: .7 + .3 * incoming,
+                                    child: icon(widget.selected),
+                                  )),
+                            ]),
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              );
+            },
           ),
         ),
       ),
@@ -708,7 +859,7 @@ class _LiquidNavItem extends StatefulWidget {
     required this.label,
     required this.icon,
     required this.selected,
-    required this.isSos,
+    required this.opacity,
     required this.hasUnread,
     required this.onTap,
   });
@@ -716,7 +867,7 @@ class _LiquidNavItem extends StatefulWidget {
   final String label;
   final IconData icon;
   final bool selected;
-  final bool isSos;
+  final double opacity;
   final bool hasUnread;
   final VoidCallback onTap;
 
@@ -754,54 +905,44 @@ class _LiquidNavItemState extends State<_LiquidNavItem> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                SizedBox(
+                Flexible(
+                    child: SizedBox(
                   height: 48,
                   child: Center(
-                    child: widget.selected
-                        ? Transform.translate(
-                            offset: const Offset(0, -5),
-                            child: Container(
-                              width: widget.isSos ? 44 : 42,
-                              height: widget.isSos ? 44 : 42,
-                              decoration: BoxDecoration(
-                                color: accent,
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(
-                                widget.icon,
-                                color: theme.colorScheme.onPrimary,
-                                size: widget.isSos ? 25 : 23,
-                              ),
+                    child: Opacity(
+                      opacity: widget.opacity,
+                      child: Transform.translate(
+                        offset: Offset(0, 6 * (1 - widget.opacity)),
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            Icon(
+                              widget.icon,
+                              color: theme.colorScheme.onSurfaceVariant,
+                              size: 24,
                             ),
-                          )
-                        : Stack(
-                            clipBehavior: Clip.none,
-                            children: [
-                              Icon(
-                                widget.icon,
-                                color: theme.colorScheme.onSurfaceVariant,
-                                size: 24,
-                              ),
-                              if (widget.hasUnread)
-                                Positioned(
-                                  right: -3,
-                                  top: -2,
-                                  child: Container(
-                                    width: 8,
-                                    height: 8,
-                                    decoration: BoxDecoration(
-                                      color: accent,
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: theme.colorScheme.surface,
-                                      ),
+                            if (widget.hasUnread)
+                              Positioned(
+                                right: -3,
+                                top: -2,
+                                child: Container(
+                                  width: 8,
+                                  height: 8,
+                                  decoration: BoxDecoration(
+                                    color: accent,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: theme.colorScheme.surface,
                                     ),
                                   ),
                                 ),
-                            ],
-                          ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
-                ),
+                )),
                 const SizedBox(height: 2),
                 Text(
                   widget.label,
@@ -812,9 +953,8 @@ class _LiquidNavItemState extends State<_LiquidNavItem> {
                     fontSize: 11,
                     fontWeight:
                         widget.selected ? FontWeight.bold : FontWeight.w500,
-                    color: widget.selected
-                        ? accent
-                        : theme.colorScheme.onSurfaceVariant,
+                    color: Color.lerp(accent,
+                        theme.colorScheme.onSurfaceVariant, widget.opacity),
                   ),
                 ),
               ],
@@ -828,56 +968,110 @@ class _LiquidNavItemState extends State<_LiquidNavItem> {
 
 class _LiquidNavPainter extends CustomPainter {
   const _LiquidNavPainter({
-    required this.selected,
-    required this.color,
+    required this.circleX,
+    required this.barColor,
+    required this.accent,
   });
 
-  final double selected;
-  final Color color;
+  final double circleX;
+  final Color barColor;
+  final Color accent;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final center = size.width * (selected + 0.5) / 5;
-    final leftRoom = center - 18;
-    final rightRoom = size.width - center - 18;
-    final leftCurveWidth = leftRoom < 24 ? leftRoom : 24.0;
-    final rightCurveWidth = rightRoom < 24 ? rightRoom : 24.0;
-    final path = Path()
-      ..moveTo(18, 18)
-      ..lineTo(center - leftCurveWidth, 18)
-      ..cubicTo(
-        center - leftCurveWidth * 0.65,
-        18,
-        center - leftCurveWidth * 0.7,
-        2,
-        center,
-        2,
-      )
-      ..cubicTo(
-        center + rightCurveWidth * 0.7,
-        2,
-        center + rightCurveWidth * 0.65,
-        18,
-        center + rightCurveWidth,
-        18,
-      )
-      ..lineTo(size.width - 18, 18)
-      ..quadraticBezierTo(size.width, 18, size.width, 36)
-      ..lineTo(size.width, size.height - 18)
-      ..quadraticBezierTo(size.width, size.height, size.width - 18, size.height)
-      ..lineTo(18, size.height)
-      ..quadraticBezierTo(0, size.height, 0, size.height - 18)
-      ..lineTo(0, 36)
-      ..quadraticBezierTo(0, 18, 18, 18)
+    const barTop = _NavLayout.barTop;
+    const barBottom = 96.0;
+    const corner = 28.0;
+    const radius = 34.0;
+    const shoulder = 18.0;
+    const centerY = _NavLayout.centerY;
+    final width = size.width;
+    final center = circleX.clamp(0.0, width);
+    final notchBottom = Offset(center, centerY + radius);
+    final notchedBar = Path();
+
+    // Construct each half in coordinates measured inward from its outer edge.
+    // Inside the corner region, lower the corner crown toward the scoop floor
+    // rather than doubling back along the top edge to reach the shoulder.
+    void half(double span, {required bool left}) {
+      final scoop = math.max(0.0, span - radius);
+      final available = math.max(0.0, scoop - corner);
+      final length = math.min(shoulder, available);
+      final crown = math.min(corner, span * .5);
+      final coverage = (1 - scoop / corner).clamp(0.0, 1.0);
+      final blend = coverage * coverage * (3 - 2 * coverage);
+      final crownY = barTop + (centerY + radius - barTop) * blend;
+      final sideY = math.min(barBottom - corner, crownY + corner);
+      final joinX = math.max(crown, scoop);
+      final reach = span - joinX;
+      // A quarter-circle cubic at full width, flattening to a horizontal
+      // tangent where a compressed scoop meets the rounded end.
+      const k = .55228475;
+      final joinY = centerY + (crownY - centerY) * (1 - length / shoulder);
+      Offset point(double x, double y) => Offset(left ? x : width - x, y);
+      final side = point(0, sideY);
+      final crownPoint = point(crown, crownY);
+      final lip = point(joinX - length, crownY);
+      final join = point(joinX, joinY);
+      final shoulderControl = point(joinX - length * .35, crownY);
+      final opening = length / shoulder;
+      final scoopControl = point(joinX + k * reach * (1 - opening),
+          joinY + k * (centerY + radius - joinY) * opening);
+      final lipControl = point(
+          joinX - length * .08 * (1 - opening),
+          joinY -
+              length *
+                  .08 *
+                  (centerY + radius - joinY) /
+                  math.max(1.0, reach) *
+                  opening);
+      final floorControl = point(span - k * reach, notchBottom.dy);
+      void cubic(Offset a, Offset b, Offset end) =>
+          notchedBar.cubicTo(a.dx, a.dy, b.dx, b.dy, end.dx, end.dy);
+      final cornerControl = point(0, crownY);
+      if (left) {
+        notchedBar.moveTo(side.dx, side.dy);
+        notchedBar.quadraticBezierTo(
+            cornerControl.dx, cornerControl.dy, crownPoint.dx, crownPoint.dy);
+        notchedBar.lineTo(lip.dx, lip.dy);
+        cubic(shoulderControl, lipControl, join);
+        cubic(scoopControl, floorControl, notchBottom);
+      } else {
+        cubic(floorControl, scoopControl, join);
+        cubic(lipControl, shoulderControl, lip);
+        notchedBar.lineTo(crownPoint.dx, crownPoint.dy);
+        notchedBar.quadraticBezierTo(
+            cornerControl.dx, cornerControl.dy, side.dx, side.dy);
+      }
+    }
+
+    half(center, left: true);
+    half(width - center, left: false);
+    notchedBar
+      ..lineTo(width, barBottom - corner)
+      ..quadraticBezierTo(width, barBottom, width - corner, barBottom)
+      ..lineTo(corner, barBottom)
+      ..quadraticBezierTo(0, barBottom, 0, barBottom - corner)
       ..close();
-    canvas.drawShadow(path, Colors.black.withAlpha(45), 8, true);
-    canvas.drawPath(path, Paint()..color = color);
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    canvas.drawShadow(notchedBar, Colors.black.withAlpha(25), 18, false);
+    canvas.drawPath(notchedBar, Paint()..color = barColor);
+    canvas.drawPath(
+      notchedBar,
+      Paint()
+        ..color = accent.withAlpha(70)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1,
+    );
+    canvas.restore();
   }
 
   @override
   bool shouldRepaint(_LiquidNavPainter oldDelegate) =>
-      oldDelegate.selected != selected ||
-      oldDelegate.color != color;
+      oldDelegate.circleX != circleX ||
+      oldDelegate.barColor != barColor ||
+      oldDelegate.accent != accent;
 }
 
 Widget _input(String label, Widget field) => Builder(
@@ -1431,86 +1625,85 @@ class _LoginScreenState extends State<LoginScreen> {
                                   ),
                                   if (!widget.signUp) ...[
                                     Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 6,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Expanded(
+                                            child: Divider(
+                                              color: night
+                                                  ? const Color(0xffef7084)
+                                                  : ShohayColors.crimson,
+                                            ),
+                                          ),
+                                          Padding(
                                             padding: const EdgeInsets.symmetric(
-                                              vertical: 6,
+                                              horizontal: 8,
                                             ),
-                                            child: Row(
-                                              children: [
-                                                Expanded(
-                                                  child: Divider(
-                                                    color: night
-                                                        ? const Color(0xffef7084)
-                                                        : ShohayColors.crimson,
-                                                  ),
-                                                ),
-                                                Padding(
-                                                  padding: const EdgeInsets.symmetric(
-                                                    horizontal: 8,
-                                                  ),
-                                                  child: Text(
-                                                    tr(
-                                                      'OR CONTINUE WITH',
-                                                      'অথবা এভাবে চালিয়ে যান',
-                                                    ),
-                                                    style: small.copyWith(
-                                                      fontSize: 10,
-                                                      letterSpacing:
-                                                          bangla.value ? 0 : .7,
-                                                    ),
-                                                  ),
-                                                ),
-                                                Expanded(
-                                                  child: Divider(
-                                                    color: night
-                                                        ? const Color(0xffef7084)
-                                                        : ShohayColors.crimson,
-                                                  ),
-                                                ),
-                                              ],
+                                            child: Text(
+                                              tr(
+                                                'OR CONTINUE WITH',
+                                                'অথবা এভাবে চালিয়ে যান',
+                                              ),
+                                              style: small.copyWith(
+                                                fontSize: 10,
+                                                letterSpacing:
+                                                    bangla.value ? 0 : .7,
+                                              ),
                                             ),
+                                          ),
+                                          Expanded(
+                                            child: Divider(
+                                              color: night
+                                                  ? const Color(0xffef7084)
+                                                  : ShohayColors.crimson,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                     Row(
-                                            children: [
-                                              Expanded(
-                                                child: _DemoSocialButton(
-                                                  provider: 'Google',
-                                                  loading:
-                                                      socialSignInLoading == 'Google',
-                                                  disabled:
-                                                      socialSignInLoading != null,
-                                                  night: night,
-                                                  onPressed: () =>
-                                                      _demoSocialSignIn('Google'),
-                                                ),
-                                              ),
-                                              const SizedBox(width: 6),
-                                              Expanded(
-                                                child: _DemoSocialButton(
-                                                  provider: 'Discord',
-                                                  loading:
-                                                      socialSignInLoading == 'Discord',
-                                                  disabled:
-                                                      socialSignInLoading != null,
-                                                  night: night,
-                                                  onPressed: () =>
-                                                      _demoSocialSignIn('Discord'),
-                                                ),
-                                              ),
-                                              const SizedBox(width: 6),
-                                              Expanded(
-                                                child: _DemoSocialButton(
-                                                  provider: 'Facebook',
-                                                  loading:
-                                                      socialSignInLoading ==
-                                                          'Facebook',
-                                                  disabled:
-                                                      socialSignInLoading != null,
-                                                  night: night,
-                                                  onPressed: () =>
-                                                      _demoSocialSignIn('Facebook'),
-                                                ),
-                                              ),
-                                            ],
+                                      children: [
+                                        Expanded(
+                                          child: _DemoSocialButton(
+                                            provider: 'Google',
+                                            loading:
+                                                socialSignInLoading == 'Google',
+                                            disabled:
+                                                socialSignInLoading != null,
+                                            night: night,
+                                            onPressed: () =>
+                                                _demoSocialSignIn('Google'),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Expanded(
+                                          child: _DemoSocialButton(
+                                            provider: 'Discord',
+                                            loading: socialSignInLoading ==
+                                                'Discord',
+                                            disabled:
+                                                socialSignInLoading != null,
+                                            night: night,
+                                            onPressed: () =>
+                                                _demoSocialSignIn('Discord'),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Expanded(
+                                          child: _DemoSocialButton(
+                                            provider: 'Facebook',
+                                            loading: socialSignInLoading ==
+                                                'Facebook',
+                                            disabled:
+                                                socialSignInLoading != null,
+                                            night: night,
+                                            onPressed: () =>
+                                                _demoSocialSignIn('Facebook'),
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ],
                                   TextButton.icon(
@@ -1690,13 +1883,13 @@ class _SocialBrandPainter extends CustomPainter {
         ..quadraticBezierTo(size.width * .5, size.height * .08,
             size.width * .71, size.height * .2)
         ..lineTo(size.width * .9, size.height * .72)
-        ..quadraticBezierTo(
-            size.width * .94, size.height * .94, size.width * .72, size.height * .86)
+        ..quadraticBezierTo(size.width * .94, size.height * .94,
+            size.width * .72, size.height * .86)
         ..lineTo(size.width * .61, size.height * .75)
         ..lineTo(size.width * .39, size.height * .75)
         ..lineTo(size.width * .28, size.height * .86)
-        ..quadraticBezierTo(
-            size.width * .06, size.height * .94, size.width * .1, size.height * .72)
+        ..quadraticBezierTo(size.width * .06, size.height * .94,
+            size.width * .1, size.height * .72)
         ..close();
       canvas.drawPath(
         controller,
@@ -1705,7 +1898,8 @@ class _SocialBrandPainter extends CustomPainter {
       final eyePaint = Paint()..color = Colors.white;
       canvas
         ..drawCircle(Offset(size.width * .38, size.height * .52), 1.4, eyePaint)
-        ..drawCircle(Offset(size.width * .62, size.height * .52), 1.4, eyePaint);
+        ..drawCircle(
+            Offset(size.width * .62, size.height * .52), 1.4, eyePaint);
     } else {
       final painter = TextPainter(
         text: const TextSpan(
@@ -1857,13 +2051,22 @@ class _FirstRunScaffold extends StatelessWidget {
                           alignment: Alignment.centerRight,
                           child: Padding(
                             padding: const EdgeInsets.only(right: 14),
-                            child: _PressFeedback(
-                              child: TextButton(
-                                onPressed: onSkip,
-                                child: Text(
-                                  tr(
-                                    'Skip in demo mode',
-                                    'ডেমো মোডে এড়িয়ে যান',
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: Theme.of(context).brightness ==
+                                        Brightness.dark
+                                    ? ShohayColors.darkCard.withAlpha(235)
+                                    : Colors.white.withAlpha(245),
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: _PressFeedback(
+                                child: TextButton(
+                                  onPressed: onSkip,
+                                  child: Text(
+                                    tr(
+                                      'Skip in demo mode',
+                                      'ডেমো মোডে এড়িয়ে যান',
+                                    ),
                                   ),
                                 ),
                               ),
@@ -1882,9 +2085,10 @@ class _FirstRunScaffold extends StatelessWidget {
 }
 
 class _FirstRunArtwork extends CustomPainter {
-  const _FirstRunArtwork({required this.isDark});
+  const _FirstRunArtwork({required this.isDark, this.community = false});
 
   final bool isDark;
+  final bool community;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1899,6 +2103,23 @@ class _FirstRunArtwork extends CustomPainter {
           size.height * .12, 0, size.height * .18)
       ..close();
     canvas.drawPath(topWave, wavePaint);
+    if (community) {
+      final accent = isDark ? ShohayColors.crimsonDark : ShohayColors.crimson;
+      canvas.save();
+      canvas.scale(.68, .58);
+      canvas.drawPath(topWave, Paint()..color = accent);
+      canvas.restore();
+      for (final center in [
+        Offset(size.width - 6, 23),
+        Offset(-3, size.height * .46),
+        Offset(size.width + 2, size.height * .80),
+      ]) {
+        canvas.drawOval(Rect.fromCenter(center: center, width: 29, height: 20),
+            Paint()..color = accent.withAlpha(140));
+        canvas.drawOval(Rect.fromCenter(center: center, width: 15, height: 9),
+            Paint()..color = ShohayColors.crimsonDark.withAlpha(160));
+      }
+    }
 
     final bottomWave = Path()
       ..moveTo(size.width, size.height)
@@ -1940,7 +2161,7 @@ class _FirstRunArtwork extends CustomPainter {
 
   @override
   bool shouldRepaint(_FirstRunArtwork oldDelegate) =>
-      oldDelegate.isDark != isDark;
+      oldDelegate.isDark != isDark || oldDelegate.community != community;
 }
 
 class _FirstRunEcg extends CustomPainter {
@@ -2197,11 +2418,13 @@ class _SplashScreenState extends State<SplashScreen>
                       Text(
                         'Shohay',
                         textAlign: TextAlign.center,
-                        style:
-                            Theme.of(context).textTheme.displaySmall?.copyWith(
-                                  color: Theme.of(context).colorScheme.onSurface,
-                                  fontWeight: FontWeight.w900,
-                                ),
+                        style: Theme.of(context)
+                            .textTheme
+                            .displaySmall
+                            ?.copyWith(
+                              color: Theme.of(context).colorScheme.onSurface,
+                              fontWeight: FontWeight.w900,
+                            ),
                       ),
                       const SizedBox(height: 6),
                       Text(
@@ -2383,45 +2606,47 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       SizedBox(
                         height: pageHeight,
                         child: PageView.builder(
-                  controller: _pages,
-                  itemCount: _slides.length,
-                  onPageChanged: (value) => setState(() => page = value),
-                  itemBuilder: (context, index) {
-                    final slide = _slides[index];
-                    return _StaggeredEntrance(
-                      delay: Duration(milliseconds: 60 + index * 30),
-                      child: Center(
-                        child: Panel(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                slide.$5,
-                                size: 64,
-                                color: ShohayColors.crimson,
+                          controller: _pages,
+                          itemCount: _slides.length,
+                          onPageChanged: (value) =>
+                              setState(() => page = value),
+                          itemBuilder: (context, index) {
+                            final slide = _slides[index];
+                            return _StaggeredEntrance(
+                              delay: Duration(milliseconds: 60 + index * 30),
+                              child: Center(
+                                child: Panel(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        slide.$5,
+                                        size: 64,
+                                        color: ShohayColors.crimson,
+                                      ),
+                                      const SizedBox(height: 16),
+                                      Text(
+                                        tr(slide.$1, slide.$2),
+                                        textAlign: TextAlign.center,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleLarge
+                                            ?.copyWith(
+                                                fontWeight: FontWeight.bold),
+                                      ),
+                                      const SizedBox(height: 10),
+                                      Text(
+                                        tr(slide.$3, slide.$4),
+                                        textAlign: TextAlign.center,
+                                      ),
+                                    ],
+                                  ),
+                                ),
                               ),
-                              const SizedBox(height: 16),
-                              Text(
-                                tr(slide.$1, slide.$2),
-                                textAlign: TextAlign.center,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .titleLarge
-                                    ?.copyWith(fontWeight: FontWeight.bold),
-                              ),
-                              const SizedBox(height: 10),
-                              Text(
-                                tr(slide.$3, slide.$4),
-                                textAlign: TextAlign.center,
-                              ),
-                            ],
-                          ),
+                            );
+                          },
                         ),
                       ),
-                    );
-                  },
-                ),
-              ),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
@@ -2430,8 +2655,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                               duration: const Duration(milliseconds: 180),
                               width: index == page ? 22 : 8,
                               height: 8,
-                              margin:
-                                  const EdgeInsets.symmetric(horizontal: 4),
+                              margin: const EdgeInsets.symmetric(horizontal: 4),
                               decoration: BoxDecoration(
                                 color: index == page
                                     ? ShohayColors.crimson
@@ -2868,6 +3092,8 @@ class _PermissionsScreenState extends State<PermissionsScreen> {
       _FirstRunRole.hospital =>
         HospitalRegistrationScreen(contactName: widget.name),
     };
+    if (widget.role != _FirstRunRole.hospital)
+      _startProfileSession(widget.name);
     Navigator.of(context).pushAndRemoveUntil(
       _route(context, destination),
       (route) => false,
@@ -2965,6 +3191,7 @@ class _PermissionsScreenState extends State<PermissionsScreen> {
 }
 
 void _skipToHome(BuildContext context, String name) {
+  _startProfileSession(name);
   Navigator.of(context).pushAndRemoveUntil(
     _route(context, HomeShell(name: name)),
     (route) => false,
@@ -3133,6 +3360,12 @@ class _HomeShellState extends State<HomeShell> {
   String feedAreaFilter = 'All';
   String feedPeriodFilter = 'Any time';
 
+  @override
+  void initState() {
+    super.initState();
+    donorProfile.value ??= DonorProfile.sample(widget.name);
+  }
+
   Future<void> _openFeedFilters(BuildContext context) async {
     var group = feedGroupFilter;
     var urgency = feedUrgencyFilter;
@@ -3252,7 +3485,8 @@ class _HomeShellState extends State<HomeShell> {
       ValueListenableBuilder<BloodRequestPost?>(
         valueListenable: activeBloodRequest,
         builder: (context, request, _) => ListView(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+          padding:
+              EdgeInsets.fromLTRB(20, 16, 20, _NavLayout.bottomInset(context)),
           children: [
             Text(
               tr('Need blood?', 'রক্ত দরকার?'),
@@ -3332,7 +3566,7 @@ class _HomeShellState extends State<HomeShell> {
                       _HomeStat(
                         label: tr('Days until eligible', 'যোগ্য হতে দিন'),
                         value: donorProfile.value?.lastDonationAt == null
-                            ? '—'
+                            ? tr('Ready', 'প্রস্তুত')
                             : (90 -
                                     DateTime.now()
                                         .difference(
@@ -3341,6 +3575,18 @@ class _HomeShellState extends State<HomeShell> {
                                 .clamp(0, 90)
                                 .toString(),
                       ),
+                      if (donorProfile.value?.lastDonationAt == null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(
+                            tr(
+                              'Record a donation to start the countdown',
+                              'কাউন্টডাউন শুরু করতে একটি রক্তদান রেকর্ড করুন',
+                            ),
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ),
                     ],
                   ),
                   const SizedBox(height: 12),
@@ -3410,7 +3656,7 @@ class _HomeShellState extends State<HomeShell> {
               children: [
                 ActionChip(
                   avatar: const Icon(Icons.search, size: 18),
-                  label: Text(tr('Find donors', 'দাতা খুঁজুন')),
+                  label: Text(tr('Search', 'খুঁজুন')),
                   onPressed: () => go(context, const SearchScreen()),
                 ),
                 ActionChip(
@@ -3439,7 +3685,8 @@ class _HomeShellState extends State<HomeShell> {
       ValueListenableBuilder<List<BloodRequestPost>>(
         valueListenable: bloodRequestFeed,
         builder: (context, posts, _) => ListView(
-          padding: const EdgeInsets.all(20),
+          padding:
+              EdgeInsets.fromLTRB(20, 20, 20, _NavLayout.bottomInset(context)),
           children: [
             Text(
               tr('Blood request feed', 'রক্তের অনুরোধ ফিড'),
@@ -3545,7 +3792,8 @@ class _HomeShellState extends State<HomeShell> {
 
           final sampleRequest = bloodRequestFeed.value.first;
           return ListView(
-            padding: const EdgeInsets.all(20),
+            padding: EdgeInsets.fromLTRB(
+                20, 20, 20, _NavLayout.bottomInset(context)),
             children: [
               Text(
                 tr('Notifications', 'বিজ্ঞপ্তি'),
@@ -3698,7 +3946,6 @@ class _HomeShellState extends State<HomeShell> {
         Navigator.of(context).pop();
         setState(() => tab = 1);
       case 17:
-      case 27:
         go(context, const SearchScreen());
       case 18:
         go(context, DonorProfileSetupScreen(name: widget.name));
@@ -3774,43 +4021,48 @@ class _HomeShellState extends State<HomeShell> {
         final showTopBar = tab == 0 || tab == 1;
         return Background(
           child: Scaffold(
-            body: SafeArea(
-              child: Column(
-                children: [
-                  if (showTopBar)
-                    _HomeTopBar(
-                      name: widget.name,
-                      onProfile: () =>
-                          go(context, ProfileScreen(name: widget.name)),
-                      onSearch: () => go(context, const SearchScreen()),
-                      onAlerts: () => setState(() {
-                        hasUnreadAlerts = false;
-                        tab = 3;
-                      }),
+            body: Stack(fit: StackFit.expand, children: [
+              SafeArea(
+                bottom: false,
+                child: Column(
+                  children: [
+                    if (showTopBar)
+                      _HomeTopBar(
+                        name: widget.name,
+                        onProfile: () =>
+                            go(context, ProfileScreen(name: widget.name)),
+                        onSearch: () => go(context, const SearchScreen()),
+                        onAlerts: () => setState(() {
+                          hasUnreadAlerts = false;
+                          tab = 3;
+                        }),
+                      ),
+                    Expanded(
+                      child: IndexedStack(
+                        index: tab,
+                        children: [
+                          home(context),
+                          feed(context),
+                          sos(context),
+                          alerts(),
+                          more(context),
+                        ],
+                      ),
                     ),
-                  Expanded(
-                    child: IndexedStack(
-                      index: tab,
-                      children: [
-                        home(context),
-                        feed(context),
-                        sos(context),
-                        alerts(),
-                        more(context),
-                      ],
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            bottomNavigationBar: _LiquidNavBar(
-              selected: tab,
-              hasUnreadAlerts: hasUnreadAlerts,
-              onSelect: (index) => setState(() {
-                tab = index;
-                if (index == 3) hasUnreadAlerts = false;
-              }),
-            ),
+              Align(
+                  alignment: Alignment.bottomCenter,
+                  child: _LiquidNavBar(
+                    selected: tab,
+                    hasUnreadAlerts: hasUnreadAlerts,
+                    onSelect: (index) => setState(() {
+                      tab = index;
+                      if (index == 3) hasUnreadAlerts = false;
+                    }),
+                  )),
+            ]),
           ),
         );
       });
@@ -3913,7 +4165,8 @@ class _SosBroadcastPanelState extends State<SosBroadcastPanel>
   Widget build(BuildContext context) => Stack(
         children: [
           ListView(
-            padding: const EdgeInsets.all(20),
+            padding: EdgeInsets.fromLTRB(
+                20, 20, 20, _NavLayout.bottomInset(context)),
             children: [
               Text(
                 tr('SOS broadcast', 'জরুরি সম্প্রচার'),
@@ -4031,8 +4284,10 @@ class _SosBroadcastPanelState extends State<SosBroadcastPanel>
               child: IgnorePointer(
                 child: AnimatedBuilder(
                   animation: burst,
-                  builder: (context, _) => CustomPaint(
-                    painter: _SosBurstPainter(progress: burst.value),
+                  builder: (context, _) => RepaintBoundary(
+                    child: CustomPaint(
+                      painter: _SosBurstPainter(progress: burst.value),
+                    ),
                   ),
                 ),
               ),
@@ -4049,18 +4304,18 @@ class _SosBurstPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height * .68);
-    for (var index = 0; index < 32; index++) {
-      final angle = math.pi * 2 * index / 32;
-      final travel = 24 + progress * (76 + (index % 5) * 9);
+    for (var index = 0; index < 40; index++) {
+      final angle = math.pi * 2 * index / 40;
+      final travel = 34 + progress * (112 + (index % 7) * 12);
       final offset = Offset(
         math.cos(angle) * travel,
-        math.sin(angle) * travel - progress * progress * 24,
+        math.sin(angle) * travel + progress * progress * 48,
       );
       final paint = Paint()
         ..color = ShohayColors.crimson.withAlpha(
           ((1 - progress) * 220).round().clamp(0, 255),
         );
-      final radius = 3.0 + index % 4;
+      final radius = 4.0 + index % 7;
       canvas.drawCircle(center + offset, radius * (1 - progress * .45), paint);
     }
   }
@@ -4084,55 +4339,59 @@ class _HomeTopBar extends StatelessWidget {
   final VoidCallback onAlerts;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 8, 4),
-        child: Row(
-          children: [
-            Semantics(
-              button: true,
-              label: tr('Open profile', 'প্রোফাইল খুলুন'),
-              child: InkWell(
-                onTap: onProfile,
-                customBorder: const CircleBorder(),
-                child: CircleAvatar(
-                  backgroundColor: Theme.of(context).colorScheme.primary,
-                  foregroundColor: Theme.of(context).colorScheme.onPrimary,
-                  child: Text(name.characters.first.toUpperCase()),
+  Widget build(BuildContext context) => ValueListenableBuilder<DonorProfile?>(
+      valueListenable: donorProfile,
+      builder: (context, stored, _) {
+        final profile = stored ?? DonorProfile.sample(name);
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 8, 4),
+          child: Row(
+            children: [
+              Semantics(
+                button: true,
+                label: tr('Open profile', 'প্রোফাইল খুলুন'),
+                child: InkWell(
+                  onTap: onProfile,
+                  customBorder: const CircleBorder(),
+                  child: _ProfileAvatar(
+                      name: profile.name, photo: profile.photo, size: 40),
                 ),
               ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                tr('Shohay', 'সহায়'),
-                style: Theme.of(context)
-                    .textTheme
-                    .titleLarge
-                    ?.copyWith(color: ink, fontWeight: FontWeight.bold),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  tr('Hello, ${profile.name}', 'স্বাগতম, ${profile.name}'),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleLarge
+                      ?.copyWith(color: ink, fontWeight: FontWeight.bold),
+                ),
               ),
-            ),
-            IconButton(
-              tooltip: tr('Search donors', 'দাতা খুঁজুন'),
-              onPressed: onSearch,
-              icon: const Icon(Icons.search),
-            ),
-            IconButton(
-              tooltip: tr('Open alerts', 'সতর্কতা খুলুন'),
-              onPressed: onAlerts,
-              icon: const Icon(Icons.notifications_outlined),
-            ),
-          ],
-        ),
-      );
+              IconButton(
+                tooltip: tr('Search donors', 'দাতা খুঁজুন'),
+                onPressed: onSearch,
+                icon: const Icon(Icons.search),
+              ),
+              IconButton(
+                tooltip: tr('Open alerts', 'সতর্কতা খুলুন'),
+                onPressed: onAlerts,
+                icon: const Icon(Icons.notifications_outlined),
+              ),
+            ],
+          ),
+        );
+      });
 }
 
 class _MoreAction {
-  const _MoreAction(this.english, this.bengali, this.icon, this.screenNumber);
+  const _MoreAction(this.english, this.bengali, this.icon, [this.screenNumber]);
 
   final String english;
   final String bengali;
   final IconData icon;
-  final int screenNumber;
+  final int? screenNumber;
 }
 
 class _MoreSection {
@@ -4150,7 +4409,6 @@ const _moreSections = [
     _MoreAction('Matched donors', 'মিলে যাওয়া দাতা', Icons.people_outline, 12),
     _MoreAction('Request feed', 'অনুরোধ ফিড', Icons.dynamic_feed_outlined, 16),
     _MoreAction('Search', 'খুঁজুন', Icons.search, 17),
-    _MoreAction('Find donors', 'দাতা খুঁজুন', Icons.search, 27),
   ]),
   _MoreSection('Donor tools', 'দাতার টুলস', [
     _MoreAction('Donor home', 'দাতার হোম', Icons.bloodtype_outlined, 21),
@@ -4179,6 +4437,8 @@ const _moreSections = [
       25,
     ),
     _MoreAction('Hospitals', 'হাসপাতাল', Icons.local_hospital_outlined, 28),
+    _MoreAction(
+        'Other Donation', 'অন্যান্য দান', Icons.volunteer_activism_outlined),
   ]),
   _MoreSection('Hospital portal', 'হাসপাতাল পোর্টাল', [
     _MoreAction(
@@ -4235,6 +4495,18 @@ const _moreSections = [
   ]),
 ];
 
+String _sampleRequesterName(String value) => tr(
+    value,
+    switch (value) {
+      'Rahim Uddin' => 'রহিম উদ্দিন',
+      'Nusrat Jahan' => 'নুসরাত জাহান',
+      'Tanvir Ahmed' => 'তানভীর আহমেদ',
+      'Sadia Islam' => 'সাদিয়া ইসলাম',
+      'Mehedi Hasan' => 'মেহেদী হাসান',
+      'Farhana Akter' => 'ফারহানা আক্তার',
+      _ => value,
+    });
+
 class _MoreMenu extends StatefulWidget {
   const _MoreMenu({
     required this.active,
@@ -4285,7 +4557,8 @@ class _MoreMenuState extends State<_MoreMenu>
 
   @override
   Widget build(BuildContext context) => ListView(
-        padding: const EdgeInsets.fromLTRB(18, 14, 18, 20),
+        padding:
+            EdgeInsets.fromLTRB(18, 14, 18, _NavLayout.bottomInset(context)),
         children: [
           Text(
             tr('More', 'আরও'),
@@ -4318,22 +4591,6 @@ class _MoreMenuState extends State<_MoreMenu>
                         title: Text(tr('বাংলা', 'বাংলা')),
                         value: bangla.value,
                         onChanged: (value) => bangla.value = value,
-                      ),
-                      ValueListenableBuilder<bool>(
-                        valueListenable: leaderboardOptIn,
-                        builder: (context, optedIn, _) => SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(
-                            tr('Leaderboard opt-in (Demo)',
-                                'লিডারবোর্ডে অংশগ্রহণ (ডেমো)'),
-                          ),
-                          subtitle: Text(tr(
-                            'Only a local preview; no profile is published.',
-                            'শুধু স্থানীয় প্রিভিউ; কোনো প্রোফাইল প্রকাশিত হয় না।',
-                          )),
-                          value: optedIn,
-                          onChanged: (value) => leaderboardOptIn.value = value,
-                        ),
                       ),
                     ],
                   ),
@@ -4409,13 +4666,30 @@ class _MoreSectionCard extends StatelessWidget {
               ),
             ),
             for (final action in section.actions)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(action.icon),
-                title: Text(tr(action.english, action.bengali)),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => onOpen(action.screenNumber),
-              ),
+              Opacity(
+                  opacity: action.screenNumber == null ? .6 : 1,
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(action.icon),
+                    title: Text(tr(action.english, action.bengali)),
+                    trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                      if (action.screenNumber == null)
+                        StatusChip(label: tr('Coming soon', 'শীঘ্রই আসছে')),
+                      const Icon(Icons.chevron_right),
+                    ]),
+                    onTap: () {
+                      final screen = action.screenNumber;
+                      if (screen != null) {
+                        onOpen(screen);
+                      } else {
+                        ScaffoldMessenger.of(context)
+                          ..hideCurrentSnackBar()
+                          ..showSnackBar(SnackBar(
+                              duration: const Duration(seconds: 2),
+                              content: Text(tr('Coming soon', 'শীঘ্রই আসছে'))));
+                      }
+                    },
+                  )),
           ],
         ),
       );
@@ -4448,60 +4722,6 @@ class DemoPlaceholderScreen extends StatelessWidget {
                     'শুধু ফ্রন্টএন্ড ডেমো। কোনো তথ্য পাঠানো বা সংরক্ষণ করা হয় না।',
                   )),
                 ],
-              ),
-            ),
-          ],
-        ),
-      );
-}
-
-class ProfileScreen extends StatelessWidget {
-  const ProfileScreen({super.key, required this.name});
-
-  final String name;
-
-  @override
-  Widget build(BuildContext context) => Live(
-        (context) => Screen(
-          title: tr('Profile', 'প্রোফাইল'),
-          children: [
-            Center(
-              child: Container(
-                width: 80,
-                height: 80,
-                alignment: Alignment.center,
-                decoration: cardDecoration(action: true, radius: 40),
-                child: Text(
-                  name.characters.first.toUpperCase(),
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 30,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(name, textAlign: TextAlign.center),
-            const SizedBox(height: 16),
-            Panel(
-              child: Text(
-                tr('Frontend demo profile', 'ফ্রন্টএন্ড ডেমো প্রোফাইল'),
-                textAlign: TextAlign.center,
-              ),
-            ),
-            SideButton(
-              tr('Eligibility check (demo)', 'যোগ্যতা যাচাই (ডেমো)'),
-              () => go(context, const EligibilityScreen()),
-            ),
-            SideButton(
-              tr('Privacy policy', 'গোপনীয়তা নীতি'),
-              () => go(context, const PrivacyScreen()),
-            ),
-            SideButton(
-              tr('Log out', 'লগ আউট'),
-              () => Navigator.of(context).pushReplacement(
-                _route(context, const LoginScreen()),
               ),
             ),
           ],
@@ -4642,7 +4862,7 @@ class _SearchScreenState extends State<SearchScreen> {
                   .toList();
           final dark = Theme.of(context).brightness == Brightness.dark;
           return Screen(
-            title: tr('Find donors', 'দাতা খুঁজুন'),
+            title: tr('Search', 'খুঁজুন'),
             children: [
               Panel(
                 child: Row(
@@ -4973,27 +5193,33 @@ class _BloodRequestCardState extends State<BloodRequestCard> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      post.requester,
+                      _sampleRequesterName(post.requester),
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
-                    Wrap(
-                      spacing: ShohaySpacing.sm,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(
-                          postTime(post.createdAt),
-                          style: TextStyle(
-                            color: ink.withAlpha(170),
-                            fontSize: 12,
+                    if (post.fulfilled)
+                      StatusChip(
+                        label: tr('Fulfilled', 'পূরণ হয়েছে'),
+                        tone: StatusTone.success,
+                      )
+                    else
+                      Wrap(
+                        spacing: ShohaySpacing.sm,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            postTime(post.createdAt),
+                            style: TextStyle(
+                              color: ink.withAlpha(170),
+                              fontSize: 12,
+                            ),
                           ),
-                        ),
-                        StatusChip(
-                          label: post.isSample
-                              ? tr('Sample', 'নমুনা')
-                              : tr('Demo', 'ডেমো'),
-                        ),
-                      ],
-                    ),
+                          StatusChip(
+                            label: post.isSample
+                                ? tr('Sample', 'নমুনা')
+                                : tr('Demo', 'ডেমো'),
+                          ),
+                        ],
+                      ),
                   ],
                 ),
               ),
@@ -5054,6 +5280,13 @@ class _BloodRequestCardState extends State<BloodRequestCard> {
                 onPressed: widget.onRespond,
                 icon: const Icon(Icons.volunteer_activism),
                 label: Text(tr('I can help', 'আমি সাহায্য করব')),
+              ),
+              TextButton.icon(
+                onPressed: () =>
+                    go(context, ReportScreen(reportedUser: post.requester)),
+                icon: const Icon(Icons.flag_outlined),
+                label:
+                    Text(tr('Report this request', 'এই অনুরোধ সম্পর্কে জানান')),
               ),
               if (post.location != null)
                 TextButton.icon(
@@ -5548,6 +5781,7 @@ class SearchingScreen extends StatefulWidget {
 class _SearchingScreenState extends State<SearchingScreen> {
   Timer? _statusTimer;
   int _statusPhase = 0;
+  bool _donationReceived = false;
 
   @override
   void initState() {
@@ -5620,7 +5854,7 @@ class _SearchingScreenState extends State<SearchingScreen> {
                         child: TweenAnimationBuilder<double>(
                           tween: Tween<double>(
                             begin: 0,
-                            end: current.units > 1 ? .5 : 1,
+                            end: _donationReceived ? 1 : 0,
                           ),
                           duration: const Duration(milliseconds: 650),
                           curve: Curves.easeOutCubic,
@@ -5643,7 +5877,7 @@ class _SearchingScreenState extends State<SearchingScreen> {
                             )),
                             const SizedBox(height: 6),
                             LinearProgressIndicator(
-                              value: current.units > 1 ? .5 : 1,
+                              value: _donationReceived ? 1 : 0,
                               color: ShohayColors.crimson,
                               backgroundColor:
                                   ShohayColors.crimson.withAlpha(35),
@@ -5655,8 +5889,8 @@ class _SearchingScreenState extends State<SearchingScreen> {
                   ),
                   const SizedBox(height: 6),
                   Text(tr(
-                    '${current.units > 1 ? 1 : current.units} of ${current.units} unit(s) covered',
-                    '${current.units > 1 ? 1 : current.units}/${current.units} ব্যাগের ব্যবস্থা হয়েছে',
+                    '${_donationReceived ? current.units : 0} of ${current.units} unit(s) covered',
+                    '${_donationReceived ? current.units : 0}/${current.units} ব্যাগের ব্যবস্থা হয়েছে',
                   )),
                   const SizedBox(height: 10),
                   Text(
@@ -5769,7 +6003,7 @@ class _SearchingScreenState extends State<SearchingScreen> {
             ),
             MainButton(
               tr('Mark donation received', 'রক্ত গ্রহণ নিশ্চিত করুন'),
-              () => go(context, FulfilledScreen(request: current)),
+              () => setState(() => _donationReceived = true),
             ),
             SideButton(
               tr('Edit request', 'অনুরোধ সম্পাদনা করুন'),
@@ -6387,33 +6621,38 @@ class _AcceptedScreenState extends State<AcceptedScreen> {
                         ),
                         ListTile(
                           contentPadding: EdgeInsets.zero,
-                          leading: const Icon(Icons.radio_button_unchecked),
+                          leading: Icon(Icons.radio_button_unchecked,
+                              color: arrived
+                                  ? ShohayColors.crimson
+                                  : Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant),
                           title: Text(tr('3. Donation confirmed by staff',
                               '৩. কর্মীরা রক্তদান নিশ্চিত করবেন')),
                         ),
                       ],
                     ),
                   ),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      OutlinedButton.icon(
-                        onPressed: () => preview(false),
-                        icon: const Icon(Icons.call_outlined),
-                        label: Text(tr('Call (Demo)', 'কল (ডেমো)')),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: () => preview(true),
-                        icon: const Icon(Icons.chat_outlined),
-                        label: Text(tr('Chat (Demo)', 'চ্যাট (ডেমো)')),
-                      ),
-                    ],
-                  ),
-                  SideButton(
+                  const SizedBox(
+                      height: 8), // Panel already has an 8px bottom margin.
+                  Row(children: [
+                    Expanded(
+                        child: _ChoicePill(tr('Call (Demo)', 'কল (ডেমো)'),
+                            () => preview(false),
+                            icon: Icons.call_outlined)),
+                    const SizedBox(width: 12),
+                    Expanded(
+                        child: _ChoicePill(tr('Chat (Demo)', 'চ্যাট (ডেমো)'),
+                            () => preview(true),
+                            icon: Icons.chat_outlined)),
+                  ]),
+                  const SizedBox(height: 12),
+                  _ChoicePill(
                     tr('Directions to hospital', 'হাসপাতালের দিকনির্দেশনা'),
                     showDirections,
                   ),
-                  MainButton(
+                  const SizedBox(height: 12),
+                  _ChoicePill(
                     arrived
                         ? tr('Preview staff confirmation (demo)',
                             'কর্মী নিশ্চিতকরণের প্রিভিউ (ডেমো)')
@@ -6421,10 +6660,12 @@ class _AcceptedScreenState extends State<AcceptedScreen> {
                     arrived
                         ? markDonationComplete
                         : () => setState(() => arrived = true),
+                    selected: true,
                   ),
-                  SideButton(
-                    tr('I can’t make it · preview backup',
-                        'যেতে পারব না · বিকল্পের প্রিভিউ'),
+                  const SizedBox(height: 12),
+                  _ChoicePill(
+                    tr("I can't make it, alert backup",
+                        'যেতে পারব না, বিকল্প দাতাকে জানান'),
                     cannotAttend,
                   ),
                 ]
@@ -6514,6 +6755,21 @@ class _EligibilityScreenState extends State<EligibilityScreen> {
   bool? passed;
 
   @override
+  void initState() {
+    super.initState();
+    final profile = donorProfile.value;
+    if (profile != null) {
+      age.text = profile.age.toString();
+      weight.text = profile.weightKg.toString();
+      if (profile.lastDonationAt != null)
+        days.text = DateUtils.dateOnly(DateTime.now())
+            .difference(DateUtils.dateOnly(profile.lastDonationAt!))
+            .inDays
+            .toString();
+    }
+  }
+
+  @override
   void dispose() {
     age.dispose();
     weight.dispose();
@@ -6583,8 +6839,9 @@ class _EligibilityScreenState extends State<EligibilityScreen> {
 }
 
 String _donorGenderLabel(String gender) => switch (gender) {
-      'Woman' => tr('Woman', 'নারী'),
-      'Man' => tr('Man', 'পুরুষ'),
+      'Woman' => tr('Female', 'নারী'),
+      'Man' => tr('Male', 'পুরুষ'),
+      'Other' => tr('Other', 'অন্যান্য'),
       _ => tr('Prefer not to say', 'উল্লেখ করতে চাই না'),
     };
 
@@ -6627,6 +6884,7 @@ class _DonorProfileSetupScreenState extends State<DonorProfileSetupScreen> {
   void initState() {
     super.initState();
     final existing = donorProfile.value;
+    samplePhotoAttached = existing?.photo != null;
     name = TextEditingController(text: existing?.name ?? widget.name);
     age = TextEditingController(text: existing?.age.toString() ?? '');
     weight = TextEditingController(text: existing?.weightKg.toString() ?? '');
@@ -6687,7 +6945,11 @@ class _DonorProfileSetupScreenState extends State<DonorProfileSetupScreen> {
       return;
     }
     final previous = donorProfile.value;
-    donorProfile.value = DonorProfile(
+    donorProfile.value =
+        (previous ?? DonorProfile.sample(widget.name)).copyWith(
+      photo: samplePhotoAttached ? previous?.photo ?? 0 : null,
+      replacePhoto: true,
+      replaceLastDonationAt: true,
       name: name.text.trim(),
       age: parsedAge,
       weightKg: parsedWeight,
@@ -6790,6 +7052,7 @@ class _DonorProfileSetupScreenState extends State<DonorProfileSetupScreen> {
                   for (final option in [
                     'Woman',
                     'Man',
+                    'Other',
                     'Prefer not to say',
                   ])
                     DropdownMenuItem(
@@ -6901,17 +7164,9 @@ class _DonorHealthQuestionsScreenState
       return;
     }
     final current = donorProfile.value ?? DonorProfile.sample('Donor');
-    final updated = DonorProfile(
-      name: current.name,
-      age: current.age,
-      weightKg: current.weightKg,
-      gender: current.gender,
-      bloodGroup: current.bloodGroup,
-      area: current.area,
-      lastDonationAt: current.lastDonationAt,
-      healthAnswers: answers.map((answer) => answer!).toList(growable: false),
-      availability: current.availability,
-    );
+    final updated = current.copyWith(
+        healthAnswers:
+            answers.map((answer) => answer!).toList(growable: false));
     donorProfile.value = updated;
     go(
       context,
@@ -9401,17 +9656,158 @@ class NotificationsScreen extends StatelessWidget {
       );
 }
 
+class _CommunityPage extends StatelessWidget {
+  const _CommunityPage(
+      {required this.title, required this.children, required this.footer});
+  final String title;
+  final List<Widget> children;
+  final Widget footer;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final color = dark ? ShohayColors.darkCrimson : ShohayColors.crimson;
+    final pulse =
+        CustomPaint(size: const Size(38, 24), painter: _FirstRunEcg(color));
+    return Scaffold(
+      backgroundColor:
+          dark ? ShohayColors.darkBackground : ShohayColors.paleRose,
+      body: SafeArea(
+          child: CustomPaint(
+        painter: _FirstRunArtwork(isDark: dark, community: true),
+        child: CustomScrollView(slivers: [
+          SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              sliver: SliverList.list(children: [
+                Row(children: [
+                  const BackButton(),
+                  const Spacer(),
+                  pulse,
+                  Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: Image.asset(
+                              dark
+                                  ? 'assets/logo_dark.png'
+                                  : 'assets/logo_light.png',
+                              width: 48,
+                              height: 48,
+                              fit: BoxFit.cover))),
+                  pulse,
+                  const Spacer(),
+                  SizedBox(
+                      width: 48,
+                      child:
+                          Icon(Icons.favorite_border, size: 18, color: color)),
+                ]),
+                Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Text(title,
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context)
+                            .textTheme
+                            .headlineSmall
+                            ?.copyWith(
+                                color: ink, fontWeight: FontWeight.bold))),
+                ...children,
+              ])),
+          SliverFillRemaining(
+              hasScrollBody: false,
+              child: Align(
+                  alignment: Alignment.bottomCenter,
+                  child: ClipPath(
+                      clipper: const _FooterWave(),
+                      child: ColoredBox(
+                          color: dark
+                              ? ShohayColors.crimsonDark
+                              : ShohayColors.crimson,
+                          child: Padding(
+                              padding:
+                                  const EdgeInsets.fromLTRB(20, 32, 20, 20),
+                              child: SizedBox(
+                                  width: double.infinity, child: footer)))))),
+        ]),
+      )),
+    );
+  }
+}
+
+class _FooterWave extends CustomClipper<Path> {
+  const _FooterWave();
+  @override
+  Path getClip(Size size) => Path()
+    ..moveTo(0, 18)
+    ..cubicTo(size.width * .4, -12, size.width * .66, 34, size.width, 8)
+    ..lineTo(size.width, size.height)
+    ..lineTo(0, size.height)
+    ..close();
+  @override
+  bool shouldReclip(_FooterWave oldClipper) => false;
+}
+
+class _ChoicePill extends StatelessWidget {
+  const _ChoicePill(this.label, this.onTap,
+      {this.selected = false, this.icon, this.white = false});
+  final String label;
+  final VoidCallback? onTap;
+  final bool selected;
+  final IconData? icon;
+  final bool white;
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return DecoratedBox(
+        decoration: ShapeDecoration(
+            shape: const StadiumBorder(),
+            color: selected
+                ? null
+                : white || !dark
+                    ? Colors.white
+                    : ShohayColors.darkCard,
+            gradient: selected
+                ? const LinearGradient(
+                    colors: [ShohayColors.crimson, ShohayColors.crimsonDark])
+                : null),
+        child: OutlinedButton(
+            onPressed: onTap,
+            style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, 48),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                foregroundColor: selected
+                    ? Colors.white
+                    : white
+                        ? ShohayColors.maroonText
+                        : ink,
+                side: BorderSide(
+                    color:
+                        dark ? ShohayColors.darkCrimson : ShohayColors.crimson),
+                shape: const StadiumBorder()),
+            child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (icon != null) ...[
+                    Icon(icon, size: 18),
+                    const SizedBox(width: 6)
+                  ],
+                  Flexible(
+                      child: Text(label,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontWeight: FontWeight.bold))),
+                ])));
+  }
+}
+
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
-
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  int alertRadiusKm = 5;
-  int dailyAlertLimit = 3;
-  final Set<String> alertCategories = {'Emergency', 'Camps', 'Reminders'};
+  void _logout() => Navigator.of(context)
+      .pushAndRemoveUntil(_route(context, const LoginScreen()), (_) => false);
 
   Future<void> _confirmDeleteDemoData() async {
     final confirmed = await showDialog<bool>(
@@ -9448,406 +9844,316 @@ class _SettingsScreenState extends State<SettingsScreen> {
     donorDonationHistory.value = donorDonationHistory.value
         .where((donation) => donation.isSample)
         .toList();
-    note(
-      context,
-      tr('Session demo data cleared.', 'সেশনের ডেমো তথ্য মুছে ফেলা হয়েছে।'),
-    );
+    hospitalDemoStock.value = {..._initialHospitalStock};
+    _alertRadiusKm = 5;
+    _dailyAlertLimit = 3;
+    largeTextMode.value = false;
+    sampleAlertsEnabled.value = true;
+    if (mounted) _logout();
+  }
+
+  void _editAlerts() {
+    showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (sheet) => StatefulBuilder(
+            builder: (_, refresh) => SafeArea(
+                child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(tr('Alerts (Demo)', 'বিজ্ঞপ্তি (ডেমো)'),
+                              style: Theme.of(context).textTheme.titleLarge),
+                          Text(tr('Radius', 'পরিসর')),
+                          Wrap(spacing: 8, children: [
+                            for (final r in [5, 10, 20])
+                              ChoiceChip(
+                                  label: Text(tr('$r km', '$r কিমি')),
+                                  selected: r == _alertRadiusKm,
+                                  onSelected: (_) {
+                                    setState(() => _alertRadiusKm = r);
+                                    refresh(() {});
+                                  })
+                          ]),
+                          Text(
+                              tr('Daily alert limit', 'দৈনিক বিজ্ঞপ্তির সীমা')),
+                          Wrap(spacing: 8, children: [
+                            for (final n in [1, 2, 3, 4, 5])
+                              ChoiceChip(
+                                  label: Text('$n'),
+                                  selected: n == _dailyAlertLimit,
+                                  onSelected: (_) {
+                                    setState(() => _dailyAlertLimit = n);
+                                    refresh(() {});
+                                  })
+                          ]),
+                          SwitchListTile(
+                              title:
+                                  Text(tr('Sample alerts', 'নমুনা বিজ্ঞপ্তি')),
+                              value: sampleAlertsEnabled.value,
+                              onChanged: (v) =>
+                                  refresh(() => sampleAlertsEnabled.value = v)),
+                          TextButton(
+                              onPressed: () => Navigator.pop(sheet),
+                              child: Text(tr('Done', 'শেষ'))),
+                        ])))));
   }
 
   @override
-  Widget build(BuildContext context) => Live(
-        (context) => Screen(
-          title: tr('Settings', 'সেটিংস'),
-          children: [
-            Panel(
-              child: Column(
-                children: [
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(tr('Dark mode', 'ডার্ক মোড')),
-                    value: darkMode.value,
-                    onChanged: (value) => darkMode.value = value,
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(tr('Language: Bangla', 'ভাষা: বাংলা')),
-                    value: bangla.value,
-                    onChanged: (value) => bangla.value = value,
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(tr('Larger text', 'বড় লেখা')),
-                    value: largeTextMode.value,
-                    onChanged: (value) => largeTextMode.value = value,
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(tr('Sample alerts', 'নমুনা বিজ্ঞপ্তি')),
-                    value: sampleAlertsEnabled.value,
-                    onChanged: (value) => sampleAlertsEnabled.value = value,
-                  ),
-                ],
-              ),
-            ),
-            Panel(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    tr('Alert radius', 'সতর্কতার পরিসর'),
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      for (final radius in [5, 10, 20])
-                        ChoiceChip(
-                          label: Text('$radius km'),
-                          selected: alertRadiusKm == radius,
-                          onSelected: (_) =>
-                              setState(() => alertRadiusKm = radius),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(tr('Alert categories', 'সতর্কতার ধরন')),
-                  Wrap(
-                    spacing: 6,
-                    children: [
-                      for (final category in [
-                        'Emergency',
-                        'Camps',
-                        'Reminders',
-                      ])
-                        FilterChip(
-                          label: Text(
-                            tr(
-                              category,
-                              category == 'Emergency'
-                                  ? 'জরুরি'
-                                  : category == 'Camps'
-                                      ? 'ক্যাম্প'
-                                      : 'স্মরণিকা',
-                            ),
-                          ),
-                          selected: alertCategories.contains(category),
-                          onSelected: (selected) => setState(() {
-                            if (selected) {
-                              alertCategories.add(category);
-                            } else {
-                              alertCategories.remove(category);
-                            }
-                          }),
-                        ),
-                    ],
-                  ),
-                  DropdownButtonFormField<int>(
-                    initialValue: dailyAlertLimit,
-                    decoration: InputDecoration(
-                      labelText: tr('Daily alert limit', 'দৈনিক সতর্কতার সীমা'),
-                    ),
-                    items: [1, 2, 3, 4, 5]
-                        .map(
-                          (value) => DropdownMenuItem(
-                            value: value,
-                            child: Text('$value'),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (value) {
-                      if (value != null) {
-                        setState(() => dailyAlertLimit = value);
-                      }
-                    },
-                  ),
-                  const SizedBox(height: 6),
-                  Text(tr(
-                    'Alert preferences are a local demo and do not schedule notifications.',
-                    'সতর্কতার পছন্দ শুধু স্থানীয় ডেমো; কোনো বিজ্ঞপ্তি নির্ধারণ করা হয় না।',
-                  )),
-                ],
-              ),
-            ),
-            ValueListenableBuilder<Set<String>>(
-              valueListenable: blockedDemoUsers,
-              builder: (context, blocked, _) => Panel(
+  Widget build(BuildContext context) => Live((context) {
+        Widget options(String title, List<Widget> pills) => Panel(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                  Text(title, style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: 8),
+                  Row(children: [
+                    for (var i = 0; i < pills.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 6),
+                      Expanded(child: pills[i])
+                    ]
+                  ])
+                ]));
+        return _CommunityPage(
+            title: tr('Settings', 'সেটিংস'),
+            children: [
+              options(tr('Language', 'ভাষা'), [
+                _ChoicePill('বাংলা', () => bangla.value = true,
+                    selected: bangla.value),
+                _ChoicePill('English', () => bangla.value = false,
+                    selected: !bangla.value)
+              ]),
+              options(tr('Appearance', 'প্রদর্শন'), [
+                _ChoicePill(tr('Light', 'হালকা'), () => darkMode.value = false,
+                    selected: !darkMode.value),
+                _ChoicePill(tr('Dark', 'গাঢ়'), () => darkMode.value = true,
+                    selected: darkMode.value),
+                _ChoicePill(tr('Large text', 'বড় লেখা'),
+                    () => largeTextMode.value = !largeTextMode.value,
+                    selected: largeTextMode.value)
+              ]),
+              Panel(
+                  child: ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      onTap: _editAlerts,
+                      title: Text(tr('Alerts (Demo)', 'বিজ্ঞপ্তি (ডেমো)')),
+                      subtitle: Text([
+                        tr('Radius $_alertRadiusKm km · Quiet hours 11 pm–7 am',
+                            'পরিসর $_alertRadiusKm কিমি · নীরব সময় রাত ১১টা–সকাল ৭টা'),
+                        tr('Categories: emergency, camps, reminders',
+                            'ধরন: জরুরি, ক্যাম্প, স্মরণিকা'),
+                        tr('Daily alert limit: $_dailyAlertLimit',
+                            'দৈনিক বিজ্ঞপ্তির সীমা: $_dailyAlertLimit')
+                      ].join('\n')))),
+              for (final action in <(String, VoidCallback)>[
+                (
+                  tr('Privacy and consent', 'গোপনীয়তা ও সম্মতি'),
+                  () => go(context, const PrivacyScreen())
+                ),
+                (
+                  tr('Blocked users', 'ব্লক করা ব্যবহারকারী'),
+                  () => go(context, const _BlockedUsersScreen())
+                ),
+                (
+                  tr('Account recovery', 'অ্যাকাউন্ট পুনরুদ্ধার'),
+                  () => go(context, const _RecoveryScreen())
+                ),
+                (tr('Log out', 'লগ আউট'), _logout),
+              ])
+                Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: _ChoicePill(action.$1, action.$2)),
+            ],
+            footer: _ChoicePill(
+                tr('Delete account and my data',
+                    'অ্যাকাউন্ট ও আমার তথ্য মুছুন'),
+                _confirmDeleteDemoData,
+                white: true));
+      });
+}
+
+class _BlockedUsersScreen extends StatelessWidget {
+  const _BlockedUsersScreen();
+  @override
+  Widget build(BuildContext context) =>
+      Live((context) => ValueListenableBuilder<Set<String>>(
+          valueListenable: blockedDemoUsers,
+          builder: (_, users, __) => Screen(
+                  title: tr('Blocked users', 'ব্লক করা ব্যবহারকারী'),
                   children: [
-                    Text(
-                      tr('Blocked sample users', 'ব্লক করা নমুনা ব্যবহারকারী'),
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    if (blocked.isEmpty)
-                      Text(tr('No users blocked.', 'কাউকে ব্লক করা হয়নি।'))
-                    else
-                      for (final name in blocked)
-                        ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(name),
-                          trailing: TextButton(
-                            onPressed: () => blockedDemoUsers.value = {
-                              ...blocked
-                            }..remove(name),
-                            child: Text(tr('Unblock', 'আনব্লক')),
-                          ),
-                        ),
-                  ],
-                ),
-              ),
-            ),
-            SideButton(
-              tr('Account recovery (Demo)', 'অ্যাকাউন্ট পুনরুদ্ধার (ডেমো)'),
-              () => showDialog<void>(
-                context: context,
-                builder: (context) => AlertDialog(
-                  title: Text(tr('Account recovery', 'অ্যাকাউন্ট পুনরুদ্ধার')),
-                  content: Text(tr(
-                    'No account service is connected. Recovery is unavailable in this demo.',
-                    'কোনো অ্যাকাউন্ট সেবা যুক্ত নেই। এই ডেমোতে পুনরুদ্ধার সম্ভব নয়।',
-                  )),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: Text(tr('Close', 'বন্ধ করুন')),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            SideButton(
-              tr('Log out', 'লগ আউট'),
-              () => Navigator.of(context)
-                  .pushReplacement(_route(context, const LoginScreen())),
-            ),
-            SideButton(
-              tr('Delete demo account and data',
-                  'ডেমো অ্যাকাউন্ট ও তথ্য মুছুন'),
-              _confirmDeleteDemoData,
-            ),
-            Text(tr(
-              'These preferences apply to this demo session and reset when it closes.',
-              'এই পছন্দগুলো ডেমো সেশনে প্রযোজ্য এবং অ্যাপ বন্ধ হলে রিসেট হবে।',
-            )),
-          ],
-        ),
-      );
+                    if (users.isEmpty)
+                      Text(tr('No users blocked.', 'কাউকে ব্লক করা হয়নি।')),
+                    for (final user in users)
+                      Panel(
+                          child: ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title:
+                                  Text(tr('$user (sample)', '$user (নমুনা)')),
+                              trailing: TextButton(
+                                  child: Text(tr('Unblock', 'আনব্লক')),
+                                  onPressed: () => blockedDemoUsers.value = {
+                                        ...users
+                                      }..remove(user)))),
+                  ])));
+}
+
+class _RecoveryScreen extends StatelessWidget {
+  const _RecoveryScreen();
+  @override
+  Widget build(BuildContext context) => Live((context) =>
+      Screen(title: tr('Account recovery', 'অ্যাকাউন্ট পুনরুদ্ধার'), children: [
+        Panel(
+            child: Text(tr('Email recovery link (Demo)',
+                'ইমেইলে পুনরুদ্ধার লিংক (ডেমো)'))),
+        Panel(
+            child: Text(tr(
+                'SMS recovery code (Demo)', 'এসএমএসে পুনরুদ্ধার কোড (ডেমো)'))),
+        Text(tr('Sample options only. No link or code is sent.',
+            'শুধু নমুনা বিকল্প। কোনো লিংক বা কোড পাঠানো হয় না।')),
+      ]));
 }
 
 class LearnScreen extends StatelessWidget {
   const LearnScreen({super.key});
-
   @override
-  Widget build(BuildContext context) => Live(
-        (context) => Screen(
-          title: tr('Learn about blood donation', 'রক্তদান সম্পর্কে জানুন'),
-          children: [
-            Panel(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    tr('Before donating', 'রক্তদানের আগে'),
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(tr(
-                    'Check with qualified medical staff about eligibility, medicines and timing. Eat and drink as advised by the donation center.',
-                    'যোগ্যতা, ওষুধ ও সময় সম্পর্কে যোগ্য চিকিৎসাকর্মীর সঙ্গে কথা বলুন। রক্তদান কেন্দ্রের পরামর্শ অনুযায়ী খাবার ও পানি গ্রহণ করুন।',
-                  )),
-                ],
-              ),
-            ),
-            Panel(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    tr('Blood group compatibility', 'রক্তের গ্রুপের সামঞ্জস্য'),
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(tr(
-                    'Compatibility depends on the component and the patient. A hospital or blood bank must confirm every match before transfusion.',
-                    'রক্তের উপাদান ও রোগীর ওপর সামঞ্জস্য নির্ভর করে। রক্ত দেওয়ার আগে হাসপাতাল বা ব্লাড ব্যাংককে প্রতিটি মিল নিশ্চিত করতে হবে।',
-                  )),
-                ],
-              ),
-            ),
-            Panel(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    tr('Keep requests safe', 'অনুরোধ নিরাপদ রাখুন'),
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(tr(
-                    'Share only the information needed to coordinate care. Verify hospital details directly and report suspicious requests.',
-                    'চিকিৎসার সমন্বয়ের জন্য প্রয়োজনীয় তথ্যই শুধু শেয়ার করুন। হাসপাতালের তথ্য সরাসরি যাচাই করুন এবং সন্দেহজনক অনুরোধ জানান।',
-                  )),
-                ],
-              ),
-            ),
-            Text(tr(
-              'Educational sample only; not medical advice.',
-              'শুধু শিক্ষামূলক নমুনা; চিকিৎসা পরামর্শ নয়।',
-            )),
-          ],
-        ),
-      );
+  Widget build(BuildContext context) => Live((context) {
+        final lessons = [
+          (
+            tr('Who can donate?', 'কারা রক্ত দিতে পারেন?'),
+            tr('Usually adults 18–65, about 50 kg or more, in good health.',
+                'সাধারণত ১৮–৬৫ বছর বয়সী সুস্থ প্রাপ্তবয়স্করা, যাঁদের ওজন প্রায় ৫০ কেজি বা তার বেশি।')
+          ),
+          (
+            tr('Myth: donating makes you permanently weak',
+                'ভুল ধারণা: রক্ত দিলে স্থায়ী দুর্বলতা হয়'),
+            tr('Fact: healthy donors recover. Rest and drink fluids.',
+                'সত্য: সুস্থ দাতারা সেরে ওঠেন। বিশ্রাম নিন ও তরল পান করুন।')
+          ),
+          (
+            tr('Aftercare', 'রক্তদানের পর যত্ন'),
+            tr('Rest briefly, drink water, avoid heavy lifting that day. Tell staff if you feel unwell.',
+                'কিছুক্ষণ বিশ্রাম নিন, পানি পান করুন ও সেদিন ভারী জিনিস তোলা এড়িয়ে চলুন। অসুস্থ লাগলে কর্মীদের জানান।')
+          ),
+          (
+            tr('Never pay for blood', 'রক্তের জন্য কখনো টাকা দেবেন না'),
+            tr('Report any payment request.', 'কেউ টাকা চাইলে অভিযোগ জানান।')
+          ),
+        ];
+        return _CommunityPage(
+            title: tr('Learn', 'জানুন'),
+            children: [
+              for (var i = 0; i < lessons.length; i++)
+                _StaggeredEntrance(
+                    delay: Duration(milliseconds: 70 * i),
+                    child: Panel(
+                        child: ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(lessons[i].$1,
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.bold)),
+                            subtitle: Text(lessons[i].$2),
+                            onTap: i == 3
+                                ? () => go(
+                                    context,
+                                    const ReportScreen(
+                                        initialReason: 'Asked for money'))
+                                : null))),
+            ],
+            footer: Text(
+                tr('Medical staff make the final decision.',
+                    'চিকিৎসাকর্মীরাই চূড়ান্ত সিদ্ধান্ত নেন।'),
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                    color: Colors.white, fontWeight: FontWeight.bold)));
+      });
 }
 
 class ReportScreen extends StatefulWidget {
-  const ReportScreen({super.key, this.reportedUser});
-
+  const ReportScreen({super.key, this.reportedUser, this.initialReason});
   final String? reportedUser;
-
+  final String? initialReason;
   @override
   State<ReportScreen> createState() => _ReportScreenState();
 }
 
 class _ReportScreenState extends State<ReportScreen> {
-  final TextEditingController userController = TextEditingController();
-  final TextEditingController detailsController = TextEditingController();
-  String reason = 'Suspicious request';
-  bool blockUser = false;
-
-  @override
-  void initState() {
-    super.initState();
-    userController.text = widget.reportedUser ?? '';
-  }
-
-  @override
-  void dispose() {
-    userController.dispose();
-    detailsController.dispose();
-    super.dispose();
-  }
-
-  void submit() {
-    final reportedUser = userController.text.trim();
-    if (reportedUser.isEmpty) {
-      note(
-        context,
-        tr('Enter a sample name to report.', 'রিপোর্ট করতে নমুনা নাম লিখুন।'),
-      );
-      return;
-    }
-
+  late String? reason = widget.initialReason;
+  String details = '';
+  bool block = false;
+  bool sent = false;
+  Future<void> submit() async {
+    if (reason == null || sent) return;
+    final user = widget.reportedUser ?? 'Donor A';
     demoReports.value = [
       ...demoReports.value,
       DemoReport(
-        reportedUser: reportedUser,
-        reason: reason,
-        details: detailsController.text.trim(),
-        createdAt: DateTime.now(),
-      ),
+          reportedUser: user,
+          reason: reason!,
+          details: details.trim(),
+          createdAt: DateTime.now())
     ];
-    if (blockUser) {
-      blockedDemoUsers.value = {...blockedDemoUsers.value, reportedUser};
-    }
-    note(
-      context,
-      tr(
-        'Demo report saved in memory only. No team was notified.',
-        'ডেমো রিপোর্ট শুধু মেমরিতে রাখা হয়েছে। কোনো টিমকে জানানো হয়নি।',
-      ),
-    );
+    if (block) blockedDemoUsers.value = {...blockedDemoUsers.value, user};
+    FocusScope.of(context).unfocus();
+    setState(() => sent = true);
+    await Future<void>.delayed(const Duration(milliseconds: 850));
+    if (mounted && ModalRoute.of(context)?.isCurrent == true)
+      Navigator.pop(context);
   }
 
   @override
-  Widget build(BuildContext context) => Live(
-        (context) => ValueListenableBuilder<Set<String>>(
-          valueListenable: blockedDemoUsers,
-          builder: (context, blocked, _) => Screen(
-            title: tr('Report or block', 'রিপোর্ট বা ব্লক'),
-            children: [
-              Panel(
-                child: Text(tr(
-                  'Use sample data only. Reports are kept in memory and are not reviewed or sent.',
-                  'শুধু নমুনা তথ্য ব্যবহার করুন। রিপোর্ট মেমরিতে থাকে; পর্যালোচনা বা পাঠানো হয় না।',
-                )),
-              ),
-              TextField(
-                controller: userController,
-                decoration: _inputBorder(
-                  tr('Sample account name', 'নমুনা অ্যাকাউন্টের নাম'),
-                ),
-                onChanged: (value) => setState(() {
-                  blockUser = blocked.contains(value.trim());
-                }),
-              ),
-              DropdownButtonFormField<String>(
-                isExpanded: true,
-                initialValue: reason,
-                decoration: InputDecoration(labelText: tr('Reason', 'কারণ')),
-                items: [
-                  ('Fake request', 'ভুয়া অনুরোধ'),
-                  ('Asked for money', 'টাকা চেয়েছে'),
-                  ('Spam', 'স্প্যাম'),
-                  ('Suspicious request', 'সন্দেহজনক অনুরোধ'),
-                  ('Harassment', 'হয়রানি'),
-                  ('Incorrect information', 'ভুল তথ্য'),
-                  ('Other', 'অন্যান্য'),
-                ]
-                    .map((item) => DropdownMenuItem(
-                          value: item.$1,
-                          child: Text(tr(item.$1, item.$2)),
-                        ))
-                    .toList(),
-                onChanged: (value) {
-                  if (value != null) setState(() => reason = value);
-                },
-              ),
-              TextField(
-                controller: detailsController,
-                minLines: 2,
-                maxLines: 4,
-                decoration: _inputBorder(
-                  tr('Details (optional)', 'বিস্তারিত (ঐচ্ছিক)'),
-                ),
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(
-                  tr('Block this sample account',
-                      'এই নমুনা অ্যাকাউন্ট ব্লক করুন'),
-                ),
-                value:
-                    blockUser || blocked.contains(userController.text.trim()),
-                onChanged: blocked.contains(userController.text.trim())
-                    ? null
-                    : (value) => setState(() => blockUser = value),
-              ),
-              if (blocked.contains(userController.text.trim()) &&
-                  userController.text.trim().isNotEmpty)
-                SideButton(
-                  tr('Unblock in demo', 'ডেমোতে আনব্লক করুন'),
-                  () {
-                    final updated = {...blocked}
-                      ..remove(userController.text.trim());
-                    blockedDemoUsers.value = updated;
-                    setState(() => blockUser = false);
-                  },
-                ),
-              MainButton(
-                tr('Submit demo report', 'ডেমো রিপোর্ট জমা দিন'),
-                submit,
-              ),
-              ValueListenableBuilder<List<DemoReport>>(
-                valueListenable: demoReports,
-                builder: (context, reports, _) => Text(tr(
-                  '${reports.length} demo report(s) saved in this session.',
-                  'এই সেশনে ${reports.length}টি ডেমো রিপোর্ট সংরক্ষিত।',
-                )),
-              ),
-            ],
-          ),
-        ),
-      );
+  Widget build(BuildContext context) => Live((context) => _CommunityPage(
+      title: tr('Report a problem', 'সমস্যা জানান'),
+      children: [
+        for (final item in [
+          ('Fake request', 'ভুয়া অনুরোধ'),
+          ('Asked for money', 'টাকা চেয়েছে'),
+          ('Harassment', 'হয়রানি'),
+          ('Spam', 'স্প্যাম')
+        ])
+          Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: _PressFeedback(
+                  child: _ChoicePill(tr(item.$1, item.$2),
+                      sent ? null : () => setState(() => reason = item.$1),
+                      selected: reason == item.$1))),
+        TextField(
+            minLines: 2,
+            maxLines: 4,
+            enabled: !sent,
+            onChanged: (v) => details = v,
+            decoration: InputDecoration(
+                filled: true,
+                fillColor:
+                    darkMode.value ? ShohayColors.darkCard : Colors.white,
+                border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(ShohayRadii.card)),
+                hintText:
+                    tr('Add details (optional)', 'বিস্তারিত লিখুন (ঐচ্ছিক)'))),
+        CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            title:
+                Text(tr('Block this user too', 'এই ব্যবহারকারীকেও ব্লক করুন')),
+            value: block,
+            onChanged: sent ? null : (v) => setState(() => block = v ?? false)),
+      ],
+      footer: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (reason == null)
+          Text(tr('Choose a reason', 'একটি কারণ বেছে নিন'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white)),
+        if (sent)
+          Text(
+              tr('Report sent (Demo). Thank you.',
+                  'অভিযোগ পাঠানো হয়েছে (ডেমো)। ধন্যবাদ।'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white))
+        else
+          _ChoicePill(tr('Send report →', 'অভিযোগ পাঠান →'),
+              reason == null ? null : submit,
+              selected: reason != null),
+      ])));
 }
 
 class PrivacyScreen extends StatelessWidget {
