@@ -62,11 +62,9 @@ This repository contains a frontend-only Flutter (web) demo and its documentatio
 
 ## Screenshots
 
-[Add screenshots here, for example:]
-
-![Home](screenshots/home.png)
-![SOS](screenshots/sos.png)
-![Profile](screenshots/profile.png)
+| Home | SOS | Profile |
+| --- | --- | --- |
+| <img src="screenshots/home.png" width="240" alt="Home screen"> | <img src="screenshots/sos.png" width="240" alt="SOS broadcast"> | <img src="screenshots/profile.png" width="240" alt="Profile"> |
 
 ## Run it
 
