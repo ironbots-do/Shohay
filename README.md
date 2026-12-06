@@ -66,6 +66,9 @@ This repository contains a frontend-only Flutter (web) demo and its documentatio
 | --- | --- | --- |
 | <img src="screenshots/home.png" width="240" alt="Home screen"> | <img src="screenshots/sos.png" width="240" alt="SOS broadcast"> | <img src="screenshots/profile.png" width="240" alt="Profile"> |
 
+## Video
+Youtube Link: https://youtu.be/5tSvylPRvIM
+
 ## Run it
 
 Requirements: Flutter (stable channel) and Chrome.
