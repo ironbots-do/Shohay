@@ -105,13 +105,19 @@ The built site is in `build/web` and can be hosted on any static host.
 - Real profile photo storage
 - AI demand forecasting
 
+## Built with
+
+- Flutter and Dart (web)
+- Visual Studio Code (editor)
+- Git and GitHub (version control)
+
 ## AI and outside tools used
 
 | Tool | Used for |
 | --- | --- |
 | Claude (Anthropic) | Planning, prompts, sample data, README, video script and pitch deck drafts, research checking |
 | Codex (OpenAI) | Writing and refining app code and UI design |
-| GitHub Copilot (Microsoft/GitHub) | Assisting with code updates and debugging |
+| GitHub Copilot | Assisting with code updates and debugging |
 | MarkItDown (Microsoft) | Converting PDF documents to Markdown |
 | Vercel | Hosting the demo |
 
