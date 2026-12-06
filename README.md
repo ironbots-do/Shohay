@@ -108,7 +108,7 @@ The built site is in `build/web` and can be hosted on any static host.
 | --- | --- |
 | Claude (Anthropic) | Planning, prompts, sample data, README, video script and pitch deck drafts, research checking |
 | Codex (OpenAI) | Writing and refining app code and UI design |
-| GitHub Copilot | Assisting with code updates and debugging |
+| GitHub Copilot (Microsoft/GitHub) | Assisting with code updates and debugging |
 | MarkItDown (Microsoft) | Converting PDF documents to Markdown |
 | Vercel | Hosting the demo |
 
